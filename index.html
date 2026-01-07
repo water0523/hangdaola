@@ -1,0 +1,600 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>自定义图片排名工具 (Tier List Maker)</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- FontAwesome for Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: #ffffff;
+            user-select: none;
+            overflow-x: hidden;
+            padding-bottom: 100px;
+        }
+
+        /* Rank Row Styles */
+        .rank-row {
+            min-height: 100px;
+            border-bottom: 2px solid #000;
+            display: flex;
+        }
+        
+        .rank-label {
+            width: 120px;
+            min-width: 100px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: bold;
+            font-size: 1.2rem;
+            color: #333;
+            border-right: 2px solid #000;
+            text-align: center;
+            cursor: text;
+            padding: 0 5px;
+            line-height: 1.2;
+            word-break: keep-all; 
+        }
+
+        .drop-zone {
+            flex-grow: 1;
+            background-color: #f9f9f9;
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            padding: 5px;
+            transition: background-color 0.2s;
+            min-height: 100px;
+        }
+
+        .drop-zone.drag-over {
+            background-color: #e2e8f0;
+        }
+
+        /* Draggable Items */
+        .rank-item {
+            width: 80px;
+            height: 80px;
+            margin: 5px;
+            cursor: grab;
+            position: relative;
+            background-color: white;
+            border: 1px solid #ccc;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            overflow: hidden;
+            touch-action: none;
+        }
+
+        .rank-item:active {
+            cursor: grabbing;
+        }
+
+        .rank-item img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            pointer-events: none;
+        }
+
+        .rank-item span {
+            padding: 5px;
+            font-size: 0.8rem;
+            text-align: center;
+            word-break: break-word;
+            pointer-events: none;
+            line-height: 1.1;
+        }
+
+        /* Delete Button on Item */
+        .delete-btn {
+            position: absolute;
+            top: 0;
+            right: 0;
+            background: rgba(220, 38, 38, 0.9);
+            color: white;
+            width: 24px;
+            height: 24px;
+            font-size: 16px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            opacity: 0;
+            transition: opacity 0.2s;
+            z-index: 10;
+            border-bottom-left-radius: 4px;
+        }
+
+        .rank-item:hover .delete-btn {
+            opacity: 1;
+        }
+
+        /* Tier Colors */
+        .bg-1 { background-color: #ff7f7f; }
+        .bg-2 { background-color: #ffbf7f; }
+        .bg-3 { background-color: #ffdf7f; }
+        .bg-4 { background-color: #ffff7f; }
+        .bg-5 { background-color: #bfff7f; }
+
+        /* Pool Area */
+        #pool {
+            min-height: 150px;
+            border: 2px dashed #ccc;
+            margin-top: 20px;
+            display: flex;
+            flex-wrap: wrap;
+            padding: 10px;
+            align-content: flex-start;
+        }
+
+        /* Ghost element for touch drag */
+        .drag-ghost {
+            position: fixed;
+            pointer-events: none;
+            z-index: 1000;
+            opacity: 0.8;
+            transform: scale(1.1);
+            box-shadow: 0 10px 20px rgba(0,0,0,0.3);
+        }
+    </style>
+</head>
+<body class="p-4 md:p-8 max-w-6xl mx-auto">
+
+    <!-- Header -->
+    <div class="mb-6 text-center">
+        <h1 id="rankTitle" contenteditable="true" class="text-4xl font-bold text-gray-800 border-b-2 border-transparent hover:border-gray-300 inline-block px-4 py-2 outline-none">
+            我的排行榜
+        </h1>
+        <p class="text-gray-500 mt-2 text-sm">
+            点击标题修改 · 拖拽图片排名 · <span class="text-blue-600"><i class="fas fa-save"></i> 记得保存进度</span>
+        </p>
+    </div>
+
+    <!-- Main Board -->
+    <div class="border-2 border-black bg-white shadow-xl" id="capture-area">
+        <!-- Tier 1 -->
+        <div class="rank-row">
+            <div class="rank-label bg-1" id="label-1" contenteditable="true">夯</div>
+            <div class="drop-zone sortable-zone" id="zone-1"></div>
+        </div>
+        <!-- Tier 2 -->
+        <div class="rank-row">
+            <div class="rank-label bg-2" id="label-2" contenteditable="true">顶级</div>
+            <div class="drop-zone sortable-zone" id="zone-2"></div>
+        </div>
+        <!-- Tier 3 -->
+        <div class="rank-row">
+            <div class="rank-label bg-3" id="label-3" contenteditable="true">人上人</div>
+            <div class="drop-zone sortable-zone" id="zone-3"></div>
+        </div>
+        <!-- Tier 4 -->
+        <div class="rank-row">
+            <div class="rank-label bg-4" id="label-4" contenteditable="true">NPC</div>
+            <div class="drop-zone sortable-zone" id="zone-4"></div>
+        </div>
+        <!-- Tier 5 -->
+        <div class="rank-row">
+            <div class="rank-label bg-5" id="label-5" contenteditable="true">拉</div>
+            <div class="drop-zone sortable-zone" id="zone-5"></div>
+        </div>
+    </div>
+
+    <!-- Controls Area -->
+    <div class="mt-8 space-y-6">
+        
+        <!-- Input & Save Controls -->
+        <div class="flex flex-col xl:flex-row gap-4 justify-between bg-gray-50 p-4 rounded-lg border border-gray-200 shadow-sm">
+            
+            <!-- Left: Add Items -->
+            <div class="flex flex-col md:flex-row gap-3 items-center w-full xl:w-auto">
+                <!-- Image Upload -->
+                <label class="w-full md:w-auto bg-blue-600 hover:bg-blue-700 text-white font-bold py-2 px-4 rounded cursor-pointer transition flex items-center justify-center shadow-md active:transform active:scale-95">
+                    <i class="fas fa-images mr-2"></i> 批量上传图片
+                    <input type="file" id="imageInput" class="hidden" multiple accept="image/*">
+                </label>
+
+                <!-- Text Input -->
+                <div class="flex items-center gap-2 w-full md:w-auto">
+                    <input type="text" id="textInput" placeholder="输入文字..." class="border border-gray-300 rounded px-3 py-2 flex-grow md:w-40 focus:outline-none focus:ring-2 focus:ring-blue-500">
+                    <button id="addTextBtn" class="bg-green-600 hover:bg-green-700 text-white font-bold py-2 px-3 rounded transition shadow-md whitespace-nowrap">
+                        添加
+                    </button>
+                </div>
+            </div>
+
+            <!-- Middle: Save Actions -->
+            <div class="flex gap-3 items-center w-full xl:w-auto justify-center md:justify-end border-t md:border-t-0 pt-4 md:pt-0 border-gray-200">
+                <button onclick="saveRanking()" class="bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2 px-4 rounded transition shadow-md flex items-center">
+                    <i class="fas fa-save mr-2"></i> 保存当前排名
+                </button>
+                
+                <button onclick="resetBoard()" class="text-red-500 hover:text-red-700 text-sm underline px-2">
+                    清空面板
+                </button>
+            </div>
+        </div>
+
+        <!-- Pool Area (Full Width) -->
+        <div class="w-full">
+            <h3 class="text-lg font-bold text-gray-700 mb-2 flex items-center">
+                <i class="fas fa-layer-group mr-2"></i> 待排名区域
+            </h3>
+            <div id="pool" class="drop-zone sortable-zone bg-gray-50 rounded-lg shadow-inner border border-gray-200" style="min-height: 160px;">
+                <div class="text-gray-400 w-full text-center py-12 pointer-events-none select-none" id="empty-msg">
+                    图片或文字将出现在这里...
+                </div>
+            </div>
+        </div>
+
+        <!-- Saved Archives List -->
+        <div class="mt-8 border-t-2 border-gray-200 pt-6">
+            <h3 class="text-2xl font-bold text-gray-800 mb-4">
+                <i class="fas fa-history mr-2"></i> 本地存档
+            </h3>
+            <div id="saveList" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                <!-- Saves will be injected here -->
+                <p class="text-gray-500 col-span-full text-center py-4">暂无存档记录</p>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // --- 1. State & Setup ---
+        const imageInput = document.getElementById('imageInput');
+        const textInput = document.getElementById('textInput');
+        const addTextBtn = document.getElementById('addTextBtn');
+        const pool = document.getElementById('pool');
+        const sortableZones = document.querySelectorAll('.sortable-zone');
+        const emptyMsg = document.getElementById('empty-msg');
+        const saveList = document.getElementById('saveList');
+        const rankTitle = document.getElementById('rankTitle');
+
+        let draggedItem = null;
+        let touchGhost = null;
+        let touchOffsetX = 0;
+        let touchOffsetY = 0;
+
+        // Initialize
+        loadSavedList();
+
+        // --- 2. Adding Items ---
+
+        imageInput.addEventListener('change', (e) => {
+            const files = e.target.files;
+            if (files && files.length > 0) {
+                if (emptyMsg) emptyMsg.style.display = 'none';
+                Array.from(files).forEach(file => {
+                    if (file.type.match('image.*')) {
+                        const reader = new FileReader();
+                        reader.onload = (event) => {
+                            createRankItem('image', event.target.result, pool);
+                        };
+                        reader.readAsDataURL(file);
+                    }
+                });
+                imageInput.value = '';
+            }
+        });
+
+        addTextBtn.addEventListener('click', addTextItem);
+        textInput.addEventListener('keypress', (e) => { if (e.key === 'Enter') addTextItem(); });
+
+        function addTextItem() {
+            const text = textInput.value.trim();
+            if (text) {
+                if (emptyMsg) emptyMsg.style.display = 'none';
+                createRankItem('text', text, pool);
+                textInput.value = '';
+            }
+        }
+
+        // --- 3. Creating Items ---
+
+        function createRankItem(type, content, parentZone) {
+            const div = document.createElement('div');
+            div.classList.add('rank-item');
+            div.draggable = true;
+            div.dataset.type = type; // Store type for serialization
+            
+            // Generate unique ID
+            div.id = 'item-' + Date.now() + Math.random().toString(36).substr(2, 5);
+
+            // Delete Button (X) - Kept for deletion functionality
+            const deleteBtn = document.createElement('div');
+            deleteBtn.classList.add('delete-btn');
+            deleteBtn.innerHTML = '<i class="fas fa-times"></i>';
+            deleteBtn.title = "直接删除";
+            deleteBtn.onclick = (e) => {
+                e.stopPropagation(); 
+                div.remove();
+                checkEmpty();
+            };
+            div.appendChild(deleteBtn);
+
+            // Content
+            if (type === 'image') {
+                const img = document.createElement('img');
+                img.src = content;
+                div.appendChild(img);
+            } else {
+                const span = document.createElement('span');
+                span.textContent = content;
+                // Store content for serialization
+                div.dataset.textContent = content; 
+                
+                const colors = ['#e0f2f1', '#f3e5f5', '#fff3e0', '#e3f2fd', '#fbe9e7'];
+                div.style.backgroundColor = colors[Math.floor(Math.random() * colors.length)];
+                div.appendChild(span);
+            }
+
+            // Drag Events
+            div.addEventListener('dragstart', handleDragStart);
+            div.addEventListener('dragend', handleDragEnd);
+            div.addEventListener('touchstart', handleTouchStart, {passive: false});
+            div.addEventListener('touchmove', handleTouchMove, {passive: false});
+            div.addEventListener('touchend', handleTouchEnd);
+
+            parentZone.appendChild(div);
+            return div;
+        }
+
+        function checkEmpty() {
+            const allItems = document.querySelectorAll('.rank-item');
+            if (allItems.length === 0 && emptyMsg) {
+                emptyMsg.style.display = 'block';
+            } else if (emptyMsg) {
+                emptyMsg.style.display = 'none';
+            }
+        }
+
+        // --- 4. Drag & Drop Logic ---
+
+        function handleDragStart(e) {
+            draggedItem = this;
+            setTimeout(() => this.style.opacity = '0.4', 0);
+            e.dataTransfer.effectAllowed = 'move';
+            e.dataTransfer.setData('text/plain', '');
+        }
+
+        function handleDragEnd(e) {
+            draggedItem = null;
+            this.style.opacity = '1';
+            document.querySelectorAll('.drag-over').forEach(el => el.classList.remove('drag-over'));
+        }
+
+        // Standard Zones
+        sortableZones.forEach(zone => {
+            zone.addEventListener('dragover', (e) => {
+                e.preventDefault();
+                e.dataTransfer.dropEffect = 'move';
+                zone.classList.add('drag-over');
+            });
+            zone.addEventListener('dragleave', () => zone.classList.remove('drag-over'));
+            zone.addEventListener('drop', (e) => {
+                e.preventDefault();
+                zone.classList.remove('drag-over');
+                if (draggedItem) {
+                    zone.appendChild(draggedItem);
+                }
+            });
+        });
+
+        // --- 5. Touch Logic ---
+
+        function handleTouchStart(e) {
+            e.preventDefault();
+            const touch = e.touches[0];
+            draggedItem = this;
+            
+            touchGhost = this.cloneNode(true);
+            touchGhost.classList.add('drag-ghost');
+            
+            const rect = this.getBoundingClientRect();
+            touchOffsetX = touch.clientX - rect.left;
+            touchOffsetY = touch.clientY - rect.top;
+
+            touchGhost.style.left = (touch.clientX - touchOffsetX) + 'px';
+            touchGhost.style.top = (touch.clientY - touchOffsetY) + 'px';
+            touchGhost.style.width = rect.width + 'px';
+            touchGhost.style.height = rect.height + 'px';
+
+            document.body.appendChild(touchGhost);
+            this.style.opacity = '0.3';
+        }
+
+        function handleTouchMove(e) {
+            e.preventDefault();
+            if (!touchGhost) return;
+            const touch = e.touches[0];
+            touchGhost.style.left = (touch.clientX - touchOffsetX) + 'px';
+            touchGhost.style.top = (touch.clientY - touchOffsetY) + 'px';
+        }
+
+        function handleTouchEnd(e) {
+            if (!draggedItem || !touchGhost) return;
+            
+            touchGhost.style.display = 'none';
+            const touch = e.changedTouches[0];
+            const elemBelow = document.elementFromPoint(touch.clientX, touch.clientY);
+            touchGhost.remove();
+            touchGhost = null;
+            draggedItem.style.opacity = '1';
+
+            if (!elemBelow) { draggedItem = null; return; }
+
+            // Handle Move
+            const dropZone = elemBelow.closest('.sortable-zone');
+            if (dropZone) {
+                dropZone.appendChild(draggedItem);
+            }
+            draggedItem = null;
+        }
+
+        // --- 6. Save & Archive System ---
+
+        function getBoardState() {
+            const state = {
+                title: rankTitle.innerText,
+                labels: {
+                    1: document.getElementById('label-1').innerText,
+                    2: document.getElementById('label-2').innerText,
+                    3: document.getElementById('label-3').innerText,
+                    4: document.getElementById('label-4').innerText,
+                    5: document.getElementById('label-5').innerText,
+                },
+                items: {
+                    'zone-1': serializeZone('zone-1'),
+                    'zone-2': serializeZone('zone-2'),
+                    'zone-3': serializeZone('zone-3'),
+                    'zone-4': serializeZone('zone-4'),
+                    'zone-5': serializeZone('zone-5'),
+                    'pool': serializeZone('pool'),
+                }
+            };
+            return state;
+        }
+
+        function serializeZone(zoneId) {
+            const zone = document.getElementById(zoneId);
+            const items = [];
+            zone.querySelectorAll('.rank-item').forEach(div => {
+                const type = div.dataset.type;
+                let content = '';
+                if (type === 'image') {
+                    content = div.querySelector('img').src;
+                } else {
+                    // Prefer text content from span
+                    content = div.querySelector('span').innerText;
+                }
+                items.push({ type, content });
+            });
+            return items;
+        }
+
+        function saveRanking() {
+            const title = rankTitle.innerText.trim() || "未命名存档";
+            const state = getBoardState();
+            const saveId = 'tierlist_' + Date.now();
+            
+            const saveObj = {
+                id: saveId,
+                title: title,
+                timestamp: new Date().toLocaleString(),
+                data: state
+            };
+
+            try {
+                // Check local storage usage roughly
+                const json = JSON.stringify(saveObj);
+                if (json.length > 4000000) {
+                     alert("警告：图片数据过多，可能无法保存。建议减少高分辩率图片。");
+                }
+                
+                // Get existing saves
+                let saves = JSON.parse(localStorage.getItem('myTierListSaves') || '[]');
+                saves.unshift(saveObj); // Add to top
+                localStorage.setItem('myTierListSaves', JSON.stringify(saves));
+                
+                alert(`存档 "${title}" 已保存成功！`);
+                loadSavedList();
+            } catch (e) {
+                console.error(e);
+                alert("保存失败！可能原因：图片总大小超过了浏览器本地存储限制(通常为5MB)。请尝试减少图片数量或使用更小的图片。");
+            }
+        }
+
+        function loadSavedList() {
+            const saves = JSON.parse(localStorage.getItem('myTierListSaves') || '[]');
+            saveList.innerHTML = '';
+
+            if (saves.length === 0) {
+                saveList.innerHTML = '<p class="text-gray-500 col-span-full text-center py-4 bg-gray-50 rounded">暂无存档记录</p>';
+                return;
+            }
+
+            saves.forEach(save => {
+                const card = document.createElement('div');
+                card.className = "bg-white border border-gray-200 rounded p-4 shadow-sm hover:shadow-md transition relative group";
+                card.innerHTML = `
+                    <h4 class="font-bold text-lg truncate pr-8">${save.title}</h4>
+                    <p class="text-xs text-gray-400 mb-3">${save.timestamp}</p>
+                    <div class="flex gap-2">
+                        <button onclick="loadSave('${save.id}')" class="flex-1 bg-blue-100 hover:bg-blue-200 text-blue-700 text-sm py-1 px-2 rounded transition">
+                            读取
+                        </button>
+                        <button onclick="deleteSave('${save.id}')" class="flex-1 bg-red-100 hover:bg-red-200 text-red-700 text-sm py-1 px-2 rounded transition">
+                            删除
+                        </button>
+                    </div>
+                `;
+                saveList.appendChild(card);
+            });
+        }
+
+        function deleteSave(id) {
+            if(!confirm("确定要删除这个存档吗？无法恢复。")) return;
+            
+            let saves = JSON.parse(localStorage.getItem('myTierListSaves') || '[]');
+            saves = saves.filter(s => s.id !== id);
+            localStorage.setItem('myTierListSaves', JSON.stringify(saves));
+            loadSavedList();
+        }
+
+        function loadSave(id) {
+            if(!confirm("读取存档将覆盖当前桌面，确定继续吗？")) return;
+
+            const saves = JSON.parse(localStorage.getItem('myTierListSaves') || '[]');
+            const save = saves.find(s => s.id === id);
+            
+            if (!save) {
+                alert("找不到存档！");
+                return;
+            }
+
+            // Restore Title & Labels
+            rankTitle.innerText = save.title;
+            if(save.data.labels) {
+                document.getElementById('label-1').innerText = save.data.labels[1];
+                document.getElementById('label-2').innerText = save.data.labels[2];
+                document.getElementById('label-3').innerText = save.data.labels[3];
+                document.getElementById('label-4').innerText = save.data.labels[4];
+                document.getElementById('label-5').innerText = save.data.labels[5];
+            }
+
+            // Clear Zones
+            document.querySelectorAll('.rank-item').forEach(el => el.remove());
+            
+            // Restore Items
+            const mapping = save.data.items;
+            for (const [zoneId, items] of Object.entries(mapping)) {
+                const zone = document.getElementById(zoneId);
+                if (zone) {
+                    items.forEach(item => {
+                        createRankItem(item.type, item.content, zone);
+                    });
+                }
+            }
+            
+            checkEmpty();
+            // Scroll to top
+            window.scrollTo({top: 0, behavior: 'smooth'});
+        }
+
+        function resetBoard() {
+            if(confirm("确定要清空当前所有内容吗？(建议先保存)")) {
+                document.querySelectorAll('.rank-item').forEach(item => item.remove());
+                checkEmpty();
+            }
+        }
+
+    </script>
+</body>
+</html>
